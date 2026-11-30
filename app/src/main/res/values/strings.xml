@@ -1,0 +1,2 @@
+<resources><string name="app_name">MessQ</string>
+<string name="default_notification_channel_id" translatable="false">messq_updates</string></resources>

@@ -1,0 +1,79 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // Users: students create/update ONLY their own doc and can never set/change role.
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && request.resource.data.role == 'STUDENT' && request.resource.data.uid == uid;
+      allow update: if isOwner(uid) && request.resource.data.role == resource.data.role
+                    && request.resource.data.uid == resource.data.uid
+                    && request.resource.data.email == resource.data.email
+                    && request.resource.data.registrationNumber == resource.data.registrationNumber;
+      allow delete: if false;
+    }
+
+    // One doc per registration number: create-only => duplicates are rejected.
+    match /registrationNumbers/{reg} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
+    match /menuItems/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Orders are created and status-updated ONLY by Cloud Functions (admin SDK bypasses rules).
+    match /orders/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /queue/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /settings/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Slots: admins manage them but can never touch bookedCount (functions do, transactionally).
+    match /pickupSlots/{id} {
+      allow read: if signedIn();
+      allow create: if isAdmin() && request.resource.data.bookedCount == 0 && request.resource.data.capacity >= 1;
+      allow update: if isAdmin() && request.resource.data.bookedCount == resource.data.bookedCount
+                    && request.resource.data.capacity >= resource.data.bookedCount && request.resource.data.capacity >= 1;
+      allow delete: if isAdmin() && resource.data.bookedCount == 0;
+    }
+
+    match /feedback/{id} {
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+                    && request.resource.data.comment.size() <= 500;
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if false;
+    }
+
+    // Notifications are written by functions; recipients may only flip `read`.
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow update: if signedIn() && resource.data.userId == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create, delete: if false;
+    }
+
+    match /announcements/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // AI rate-limit counters: server only.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

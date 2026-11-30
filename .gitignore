@@ -1,0 +1,14 @@
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+keystore.properties
+*.jks
+*.keystore
+app/google-services.json
+functions/node_modules/
+functions/lib/
+rules-tests/node_modules/
+serviceAccountKey.json
+.runtimeconfig.json

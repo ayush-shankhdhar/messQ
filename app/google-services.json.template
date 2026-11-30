@@ -1,0 +1,3 @@
+{
+  "_comment": "Download the real google-services.json from Firebase Console > Project settings > Your apps > Android (package com.ayushshankhdhar.messq) and save it as app/google-services.json. Do NOT commit it if the repo is public."
+}

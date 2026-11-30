@@ -1,0 +1,3 @@
+-keep class com.ayushshankhdhar.messq.domain.model.** { *; }
+-keepclassmembers class com.ayushshankhdhar.messq.domain.model.** { *; }
+-keepattributes Signature,*Annotation*
