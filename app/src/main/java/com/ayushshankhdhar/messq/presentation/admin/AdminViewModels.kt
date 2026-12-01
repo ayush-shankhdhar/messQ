@@ -176,7 +176,7 @@ class AdminSlotsViewModel @Inject constructor(private val repo: BookingRepositor
             message.value = "Enter valid times (HH:mm), interval ≥ 5 min and capacity ≥ 1."; return
         }
         val list = mutableListOf<PickupSlot>()
-        var t = s
+        var t: LocalTime = s
         while (!t.plusMinutes(m.toLong()).isAfter(e) && t.plusMinutes(m.toLong()).isAfter(t)) {
             list += PickupSlot(date = date, startTime = t.toString(), endTime = t.plusMinutes(m.toLong()).toString(), capacity = cap)
             t = t.plusMinutes(m.toLong())
