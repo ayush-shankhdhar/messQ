@@ -79,7 +79,7 @@ fun AdminSlotsScreen(onBack: () -> Unit, vm: AdminSlotsViewModel = hiltViewModel
     }
     if (showGen) {
         var date by remember { mutableStateOf(LocalDate.now().toString()) }
-        var start by remember { mutableStateOf("11:30") }; var end by remember { mutableStateOf("13:00") }
+        var start by remember { mutableStateOf("09:00") }; var end by remember { mutableStateOf("17:00") }
         var mins by remember { mutableStateOf("15") }; var cap by remember { mutableStateOf("10") }
         AlertDialog(onDismissRequest = { showGen = false }, title = { Text("Create slots") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

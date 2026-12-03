@@ -52,6 +52,7 @@ data class Order(
     val totalAmount: Double = 0.0, val paymentMethod: String = "PAY_AT_COUNTER",
     val paymentStatus: String = "UNPAID", val orderStatus: OrderStatus = OrderStatus.PENDING,
     val pickupDate: String = "", val pickupSlotId: String = "", val pickupSlotLabel: String = "",
+    val pickupBlock: String = "", val pickupCanteen: String = "",
     val specialInstructions: String = "", val cancellationReason: String = "",
     val createdAt: Long = 0, val updatedAt: Long = 0
 )
@@ -97,4 +98,4 @@ data class RegistrationData(
 )
 
 data class LineItem(val itemId: String, val quantity: Int)
-data class CreateOrderRequest(val requestId: String, val items: List<LineItem>, val slotId: String, val instructions: String)
+data class CreateOrderRequest(val requestId: String, val items: List<LineItem>, val slotId: String, val instructions: String, val block: String, val canteen: String)

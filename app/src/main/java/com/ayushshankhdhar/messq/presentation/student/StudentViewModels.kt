@@ -84,7 +84,7 @@ class BookingViewModel @Inject constructor(repo: BookingRepository, private val 
     fun select(slot: PickupSlot) { holder.selected.value = slot }
 }
 
-data class CheckoutUiState(val instructions: String = "", val placing: Boolean = false, val error: String? = null, val placedOrderId: String? = null)
+data class CheckoutUiState(val block: String = "", val canteen: String = "", val instructions: String = "", val placing: Boolean = false, val error: String? = null, val placedOrderId: String? = null)
 
 @HiltViewModel
 class CheckoutViewModel @Inject constructor(
@@ -99,16 +99,19 @@ class CheckoutViewModel @Inject constructor(
     private var requestId = "ord_" + UUID.randomUUID().toString().replace("-", "")
 
     fun onInstructions(v: String) = _ui.update { it.copy(instructions = v.take(200)) }
+    fun onBlock(v: String) = _ui.update { it.copy(block = v) }
+    fun onCanteen(v: String) = _ui.update { it.copy(canteen = v) }
 
     fun placeOrder() {
         if (_ui.value.placing || _ui.value.placedOrderId != null) return
         val s = holder.selected.value
         val list = cart.items.value
         if (list.isEmpty()) { _ui.update { it.copy(error = "Your cart is empty.") }; return }
+        if (_ui.value.block.isBlank() || _ui.value.canteen.isBlank()) { _ui.update { it.copy(error = "Please select your block and canteen.") }; return }
         if (s == null) { _ui.update { it.copy(error = "Please choose a pickup slot.") }; return }
         _ui.update { it.copy(placing = true, error = null) }
         viewModelScope.launch {
-            val req = CreateOrderRequest(requestId, list.map { LineItem(it.item.itemId, it.quantity) }, s.slotId, _ui.value.instructions.trim())
+            val req = CreateOrderRequest(requestId, list.map { LineItem(it.item.itemId, it.quantity) }, s.slotId, _ui.value.instructions.trim(), _ui.value.block, _ui.value.canteen)
             when (val r = orders.createOrder(req)) {
                 is Resource.Success -> {
                     cart.clear(); holder.selected.value = null

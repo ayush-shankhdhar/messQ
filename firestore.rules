@@ -27,10 +27,19 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Orders are created and status-updated ONLY by Cloud Functions (admin SDK bypasses rules).
+    // Free-plan design (no Cloud Functions): students create their own PENDING order (the app validates it in a
+    // transaction); only admins may change status/payment. Doc id = idempotency key, so a retry can't duplicate it.
     match /orders/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
-      allow write: if false;
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.orderStatus == 'PENDING' && request.resource.data.paymentStatus == 'UNPAID'
+                    && request.resource.data.cancellationReason == ''
+                    && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 20
+                    && request.resource.data.totalAmount == request.resource.data.subtotal
+                    && request.resource.data.totalAmount >= 0;
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys()
+                    .hasOnly(['orderStatus', 'paymentStatus', 'cancellationReason', 'updatedAt']);
+      allow delete: if false;
     }
 
     match /queue/{id} {
@@ -43,12 +52,18 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Slots: admins manage them but can never touch bookedCount (functions do, transactionally).
+    // Slots: bookedCount only changes by +1 (student booking) or -1 (admin cancelling an order).
     match /pickupSlots/{id} {
       allow read: if signedIn();
       allow create: if isAdmin() && request.resource.data.bookedCount == 0 && request.resource.data.capacity >= 1;
-      allow update: if isAdmin() && request.resource.data.bookedCount == resource.data.bookedCount
-                    && request.resource.data.capacity >= resource.data.bookedCount && request.resource.data.capacity >= 1;
+      // Admins edit capacity/availability, and free a seat (-1) when cancelling an order. Students may only book ONE seat (+1).
+      allow update: if (isAdmin()
+                        && (request.resource.data.bookedCount == resource.data.bookedCount || request.resource.data.bookedCount == resource.data.bookedCount - 1)
+                        && request.resource.data.capacity >= request.resource.data.bookedCount && request.resource.data.capacity >= 1)
+                    || (signedIn() && resource.data.available == true
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bookedCount', 'updatedAt'])
+                        && request.resource.data.bookedCount == resource.data.bookedCount + 1
+                        && request.resource.data.bookedCount <= resource.data.capacity);
       allow delete: if isAdmin() && resource.data.bookedCount == 0;
     }
 
@@ -60,12 +75,13 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Notifications are written by functions; recipients may only flip `read`.
+    // Notifications: created by the app (admin -> students, or a student's own ORDER_PLACED); recipients may only flip `read`.
     match /notifications/{id} {
       allow read: if signedIn() && resource.data.userId == request.auth.uid;
       allow update: if signedIn() && resource.data.userId == request.auth.uid
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-      allow create, delete: if false;
+      allow create: if isAdmin() || (signedIn() && request.resource.data.userId == request.auth.uid && request.resource.data.type == 'ORDER_PLACED');
+      allow delete: if false;
     }
 
     match /announcements/{id} {
