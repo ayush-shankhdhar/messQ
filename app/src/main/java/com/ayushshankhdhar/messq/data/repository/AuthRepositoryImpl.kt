@@ -35,7 +35,9 @@ class AuthRepositoryImpl @Inject constructor(
     private suspend fun loadProfile(forceRefresh: Boolean): UserProfile? {
         val user = auth.currentUser ?: return null
         val token = user.getIdToken(forceRefresh).await()
-        val isAdmin = token.claims["admin"] == true
+        // Admin = server-set custom claim OR an admins/{uid} doc created at admin sign-up (owner invite code).
+        val isAdmin = token.claims["admin"] == true ||
+            runCatching { db.collection("admins").document(user.uid).get().await().exists() }.getOrDefault(false)
         val ref = db.collection("users").document(user.uid)
         val doc = ref.get().await()
         val base = doc.toObject(UserProfile::class.java)?.copy(uid = user.uid) ?: UserProfile(
@@ -76,6 +78,35 @@ class AuthRepositoryImpl @Inject constructor(
         }
         _profile.value = profile
         profile
+    }
+
+    override suspend fun adminLogin(email: String, password: String): Resource<UserProfile> = safeResource {
+        auth.signInWithEmailAndPassword(email.trim(), password).await()
+        val p = loadProfile(true) ?: throw UserMessageException("Could not load your profile.")
+        if (p.role != Role.ADMIN) {
+            logout()
+            throw UserMessageException("This account is not a canteen admin account. Use the student login, or sign up as admin with your access code.")
+        }
+        p
+    }
+
+    override suspend fun registerAdmin(fullName: String, email: String, password: String, code: String): Resource<UserProfile> = safeResource {
+        val cred = auth.createUserWithEmailAndPassword(email.trim(), password).await()
+        val user = cred.user!!
+        try {
+            // Succeeds only if adminInvites/{code} exists (enforced by Firestore rules); nobody can edit or delete this doc later.
+            db.collection("admins").document(user.uid).set(mapOf(
+                "uid" to user.uid, "email" to email.trim(), "fullName" to fullName.trim(), "code" to code.trim(), "createdAt" to System.currentTimeMillis()
+            )).await()
+            runCatching { user.updateProfile(com.google.firebase.auth.UserProfileChangeRequest.Builder().setDisplayName(fullName.trim()).build()).await() }
+        } catch (e: Exception) {
+            runCatching { user.delete().await() }
+            auth.signOut()
+            if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED)
+                throw UserMessageException("Invalid admin access code. Ask the canteen owner / system admin for the correct code.")
+            throw e
+        }
+        loadProfile(true)?.takeIf { it.role == Role.ADMIN } ?: throw UserMessageException("Could not set up the admin account. Please try again.")
     }
 
     override suspend fun resetPassword(email: String): Resource<Unit> = safeResource {

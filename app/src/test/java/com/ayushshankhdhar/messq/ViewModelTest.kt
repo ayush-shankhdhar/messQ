@@ -21,6 +21,8 @@ private class FakeAuth(var result: Resource<UserProfile>) : AuthRepository {
     override val currentProfile: StateFlow<UserProfile?> = MutableStateFlow(null)
     override suspend fun login(email: String, password: String): Resource<UserProfile> { calls++; return result }
     override suspend fun register(data: RegistrationData): Resource<UserProfile> = result
+    override suspend fun adminLogin(email: String, password: String): Resource<UserProfile> = result
+    override suspend fun registerAdmin(fullName: String, email: String, password: String, code: String): Resource<UserProfile> = result
     override suspend fun resetPassword(email: String): Resource<Unit> = Resource.Success(Unit)
     override suspend fun restoreSession(): Resource<UserProfile?> = Resource.Success(null)
     override suspend fun logout() {}

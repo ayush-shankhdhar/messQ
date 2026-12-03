@@ -11,6 +11,10 @@ interface AuthRepository {
     val currentProfile: StateFlow<UserProfile?>
     suspend fun login(email: String, password: String): Resource<UserProfile>
     suspend fun register(data: RegistrationData): Resource<UserProfile>
+    /** Canteen-owner login: fails (and signs out) if the account is not an admin. */
+    suspend fun adminLogin(email: String, password: String): Resource<UserProfile>
+    /** Canteen-owner sign-up: needs a valid invite code that exists in the database (adminInvites/{code}). */
+    suspend fun registerAdmin(fullName: String, email: String, password: String, code: String): Resource<UserProfile>
     suspend fun resetPassword(email: String): Resource<Unit>
     /** Returns Success(null) when no session exists. */
     suspend fun restoreSession(): Resource<UserProfile?>

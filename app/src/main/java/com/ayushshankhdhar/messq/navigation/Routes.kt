@@ -2,7 +2,7 @@ package com.ayushshankhdhar.messq.navigation
 
 object Routes {
     const val SPLASH = "splash"; const val ONBOARDING = "onboarding"; const val LOGIN = "login"
-    const val REGISTER = "register"; const val FORGOT = "forgot"; const val STUDENT = "student"; const val ADMIN = "admin"
+    const val REGISTER = "register"; const val FORGOT = "forgot"; const val ADMIN_AUTH = "admin_auth"; const val STUDENT = "student"; const val ADMIN = "admin"
 
     // Student destinations (nested graph)
     const val S_HOME = "s_home"; const val S_MENU = "s_menu"; const val S_ORDERS = "s_orders"
