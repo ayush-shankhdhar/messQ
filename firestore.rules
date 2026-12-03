@@ -30,7 +30,9 @@ service cloud.firestore {
     // Free-plan design (no Cloud Functions): students create their own PENDING order (the app validates it in a
     // transaction); only admins may change status/payment. Doc id = idempotency key, so a retry can't duplicate it.
     match /orders/{id} {
-      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      // `get` must also allow a NOT-YET-EXISTING doc (resource == null): the app reads the order id first to make retries idempotent.
+      allow get: if isAdmin() || (signedIn() && (resource == null || resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid
                     && request.resource.data.orderStatus == 'PENDING' && request.resource.data.paymentStatus == 'UNPAID'
                     && request.resource.data.cancellationReason == ''
