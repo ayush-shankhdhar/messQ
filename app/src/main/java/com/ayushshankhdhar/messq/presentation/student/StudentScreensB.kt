@@ -86,6 +86,7 @@ fun OrderDetailsScreen(onBack: () -> Unit, onCart: () -> Unit, vm: OrderDetailsV
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     InfoRow("Pickup", "${dateLabel(o.pickupDate)}, ${o.pickupSlotLabel}")
+                    if (o.pickupBlock.isNotBlank()) InfoRow("Location", "${o.pickupBlock}, ${o.pickupCanteen}")
                     InfoRow("Payment", if (o.paymentMethod == "PAY_AT_COUNTER") "Pay at Counter (${o.paymentStatus.lowercase()})" else o.paymentMethod)
                     if (o.specialInstructions.isNotBlank()) InfoRow("Notes", o.specialInstructions)
                 }

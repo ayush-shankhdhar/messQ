@@ -14,6 +14,11 @@ const TZ = process.env.MESS_TIMEZONE || "Asia/Kolkata";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
 const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === "true";
 const base = { region: REGION, enforceAppCheck: ENFORCE_APP_CHECK };
+// Keep in sync with Constants.kt (BLOCKS / CANTEENS / PICKUP_OPEN / PICKUP_CLOSE) in the Android app.
+const BLOCKS = Array.from({ length: 60 }, (_, i) => `Block ${i + 1}`);
+const CANTEENS = ["6th Floor Canteen", "Ground Floor Canteen", "3rd Floor Canteen"];
+const PICKUP_OPEN = "09:00";
+const PICKUP_CLOSE = "17:00";
 
 const requireAuth = (req: CallableRequest): string => {
   if (!req.auth) throw new HttpsError("unauthenticated", "Please log in again.");
@@ -37,6 +42,9 @@ export const createOrder = onCall(base, async (req) => {
   if (typeof requestId !== "string" || !/^ord_[a-f0-9]{32}$/.test(requestId)) throw new HttpsError("invalid-argument", "Invalid request.");
   if (!Array.isArray(items) || items.length < 1 || items.length > 20) throw new HttpsError("invalid-argument", "Your cart is empty or too large.");
   if (typeof slotId !== "string" || !slotId) throw new HttpsError("invalid-argument", "Please choose a pickup slot.");
+  const { block, canteen } = (req.data ?? {}) as any;
+  if (typeof block !== "string" || !BLOCKS.includes(block)) throw new HttpsError("invalid-argument", "Please select a valid block.");
+  if (typeof canteen !== "string" || !CANTEENS.includes(canteen)) throw new HttpsError("invalid-argument", "Please select a valid canteen.");
   const note = typeof instructions === "string" ? instructions.trim().slice(0, 200) : "";
   const qtyById = new Map<string, number>();
   for (const it of items) {
@@ -64,6 +72,7 @@ export const createOrder = onCall(base, async (req) => {
     // ---- validation (prices always come from the database, never the client)
     if (!slotSnap.exists) throw new HttpsError("not-found", "That pickup slot no longer exists.");
     const slot = slotSnap.data()!;
+    if (String(slot.startTime) < PICKUP_OPEN || String(slot.endTime) > PICKUP_CLOSE) throw new HttpsError("failed-precondition", "Pickup is only available between 9:00 AM and 5:00 PM.");
     if (slot.available !== true) throw new HttpsError("failed-precondition", "That pickup slot is closed.");
     if (isSlotPast(slot as any, TZ)) throw new HttpsError("failed-precondition", "That pickup slot has already passed.");
     if ((slot.bookedCount ?? 0) >= slot.capacity) throw new HttpsError("resource-exhausted", "That pickup slot is fully booked. Please choose another.");
@@ -82,7 +91,7 @@ export const createOrder = onCall(base, async (req) => {
     tx.set(orderRef, {
       orderId: orderRef.id, userId: uid, userName: userSnap.get("fullName") ?? "", items: lines, subtotal, fees: 0, totalAmount: subtotal,
       paymentMethod: "PAY_AT_COUNTER", paymentStatus: "UNPAID", orderStatus: "PENDING", pickupDate: slot.date, pickupSlotId: slotId,
-      pickupSlotLabel: `${time12(slot.startTime)} – ${time12(slot.endTime)}`, specialInstructions: note, cancellationReason: "",
+      pickupSlotLabel: `${time12(slot.startTime)} – ${time12(slot.endTime)}`, pickupBlock: block, pickupCanteen: canteen, specialInstructions: note, cancellationReason: "",
       createdAt: now, updatedAt: now,
     });
     tx.update(slotRef, { bookedCount: (slot.bookedCount ?? 0) + 1, updatedAt: now });

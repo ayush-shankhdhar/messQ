@@ -87,9 +87,11 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun logout() {
         runCatching { messaging.unsubscribeFromTopic(Constants.ANNOUNCEMENT_TOPIC).await() }
         auth.signOut()
+        // Clear local data first, and drop the profile LAST: nulling it swaps the host screen to a spinner,
+        // which disposes the caller's ViewModel and would cancel this coroutine before it navigates to Login.
+        runCatching { cart.clear() }
+        runCatching { dao.clearAllOrders() }
         _profile.value = null
-        cart.clear()
-        dao.clearAllOrders()
     }
 
     override suspend fun registerPushToken(enabled: Boolean) {

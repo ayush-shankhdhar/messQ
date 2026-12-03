@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ayushshankhdhar.messq.core.constants.Constants
 import com.ayushshankhdhar.messq.core.utils.*
 import com.ayushshankhdhar.messq.domain.model.*
 import com.ayushshankhdhar.messq.domain.usecase.PriceCalculator
@@ -257,7 +258,8 @@ fun SlotPicker(vm: BookingViewModel) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(vm.dates) { d -> MenuCategoryChip(dateLabel(d), d == date) { vm.selectDate(d) } }
         }
-        val list = slots
+        // Only slots that start and end inside the 9:00–17:00 pickup window are shown.
+        val list = slots?.filter { it.startTime >= Constants.PICKUP_OPEN && it.endTime <= Constants.PICKUP_CLOSE }
         when {
             list == null -> LoadingIndicator(Modifier.fillMaxWidth().height(100.dp))
             list.isEmpty() -> EmptyState(Icons.Default.EventBusy, "No slots for this day", "The mess has not published pickup slots for this date.", Modifier.fillMaxWidth().padding(16.dp))
@@ -294,7 +296,10 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit, bookingVm: Bo
             }
             SectionHeader("Items")
             items.forEach { ci -> Row { Text("${ci.quantity}× ${ci.item.name}", Modifier.weight(1f)); Text((ci.item.price * ci.quantity).asPrice()) } }
-            SectionHeader("Pickup slot")
+            SectionHeader("Pickup location")
+            DropdownField("Select block", ui.block, Constants.BLOCKS, vm::onBlock)
+            DropdownField("Select canteen", ui.canteen, Constants.CANTEENS, vm::onCanteen)
+            SectionHeader("Pickup slot (9:00 AM – 5:00 PM)")
             SlotPicker(bookingVm)
             CustomTextField(ui.instructions, vm::onInstructions, "Special instructions (optional)", singleLine = false, minLines = 2, imeAction = ImeAction.Done)
             SectionHeader("Payment")
@@ -303,7 +308,24 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit, bookingVm: Bo
             PriceSummary(subtotal, PriceCalculator.total(subtotal))
             Text("Final prices are verified by the mess server when you confirm.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ui.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            PrimaryButton("Confirm Order", vm::placeOrder, loading = ui.placing, enabled = items.isNotEmpty() && slot != null && !paused)
+            PrimaryButton("Confirm Order", vm::placeOrder, loading = ui.placing, enabled = items.isNotEmpty() && slot != null && ui.block.isNotBlank() && ui.canteen.isNotBlank() && !paused)
+        }
+    }
+}
+
+/** Read-only dropdown (exposed menu) used for the block and canteen choices. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DropdownField(label: String, value: String, options: List<String>, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = value, onValueChange = {}, readOnly = true, label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.fillMaxWidth().menuAnchor()
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { o -> DropdownMenuItem(text = { Text(o) }, onClick = { onSelect(o); expanded = false }) }
         }
     }
 }
