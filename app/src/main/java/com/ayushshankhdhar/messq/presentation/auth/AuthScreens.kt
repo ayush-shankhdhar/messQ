@@ -43,14 +43,14 @@ fun SplashScreen(onDestination: (String) -> Unit, vm: SplashViewModel = hiltView
 }
 
 @Composable
-fun LoginScreen(onLoggedIn: (Role) -> Unit, onRegister: () -> Unit, onForgot: () -> Unit, vm: LoginViewModel = hiltViewModel()) {
+fun LoginScreen(onLoggedIn: (Role) -> Unit, onRegister: () -> Unit, onForgot: () -> Unit, onAdmin: () -> Unit, vm: LoginViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.loggedInRole) { state.loggedInRole?.let(onLoggedIn) }
-    LoginContent(state, vm::onEmail, vm::onPassword, vm::login, onRegister, onForgot)
+    LoginContent(state, vm::onEmail, vm::onPassword, vm::login, onRegister, onForgot, onAdmin)
 }
 
 @Composable
-fun LoginContent(state: LoginUiState, onEmail: (String) -> Unit, onPassword: (String) -> Unit, onLogin: () -> Unit, onRegister: () -> Unit, onForgot: () -> Unit) {
+fun LoginContent(state: LoginUiState, onEmail: (String) -> Unit, onPassword: (String) -> Unit, onLogin: () -> Unit, onRegister: () -> Unit, onForgot: () -> Unit, onAdmin: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center) {
         Text("Welcome back", style = MaterialTheme.typography.headlineLarge)
@@ -66,6 +66,10 @@ fun LoginContent(state: LoginUiState, onEmail: (String) -> Unit, onPassword: (St
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Text("New here?", color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = onRegister) { Text("Create an account") }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        OutlinedButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.AdminPanelSettings, null); Spacer(Modifier.width(8.dp)); Text("Canteen owner? Admin login / sign up")
         }
     }
 }
@@ -103,6 +107,29 @@ fun ForgotPasswordScreen(onBack: () -> Unit, vm: ForgotPasswordViewModel = hiltV
             }
             s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             PrimaryButton("Send reset link", vm::send, loading = s.loading)
+        }
+    }
+}
+
+@Composable
+fun AdminAuthScreen(onLoggedIn: () -> Unit, onBack: () -> Unit, vm: AdminAuthViewModel = hiltViewModel()) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(s.done) { if (s.done) onLoggedIn() }
+    Scaffold(topBar = { AppTopBar("Canteen owner", onBack) }) { p ->
+        Column(Modifier.padding(p).imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(if (s.register) "Create an admin account" else "Admin login", style = MaterialTheme.typography.headlineMedium)
+            Text(if (s.register) "Sign-up needs the access code given by the system admin. Students can't create admin accounts."
+                 else "Log in to manage the menu, orders, slots and queue.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !s.register, onClick = { vm.setMode(false) }, label = { Text("Log in") })
+                FilterChip(selected = s.register, onClick = { vm.setMode(true) }, label = { Text("Sign up") })
+            }
+            if (s.register) CustomTextField(s.name, { v -> vm.update { copy(name = v) } }, "Full name", leadingIcon = Icons.Default.Person, error = s.errors["name"])
+            CustomTextField(s.email, { v -> vm.update { copy(email = v) } }, "Email", leadingIcon = Icons.Default.Email, error = s.errors["email"], keyboardType = KeyboardType.Email)
+            PasswordTextField(s.password, { v -> vm.update { copy(password = v) } }, error = s.errors["password"], imeAction = if (s.register) ImeAction.Next else ImeAction.Done)
+            if (s.register) CustomTextField(s.code, { v -> vm.update { copy(code = v) } }, "Admin access code", leadingIcon = Icons.Default.Key, error = s.errors["code"], imeAction = ImeAction.Done)
+            s.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            PrimaryButton(if (s.register) "Create admin account" else "Log in as admin", vm::submit, loading = s.loading)
         }
     }
 }

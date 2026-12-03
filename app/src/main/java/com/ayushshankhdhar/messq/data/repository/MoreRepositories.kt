@@ -187,9 +187,19 @@ Rules:
         try {
             conn.outputStream.use { it.write(body.toByteArray()) }
             val code = conn.responseCode
-            if (code == 429) throw UserMessageException("The assistant is busy right now. Please try again in a bit.")
-            if (code == 400 || code == 403) throw UserMessageException("The AI assistant's API key or model isn't valid. Check GEMINI_API_KEY and GEMINI_MODEL in local.properties.")
-            if (code !in 200..299) throw UserMessageException("The assistant is temporarily unavailable.")
+            if (code !in 200..299) {
+                // Surface Google's own error text (never contains our key) so setup problems are diagnosable.
+                val detail = runCatching {
+                    com.google.gson.JsonParser.parseString(conn.errorStream.bufferedReader().use { it.readText() })
+                        .asJsonObject.getAsJsonObject("error").get("message").asString
+                }.getOrNull()?.take(200)
+                throw UserMessageException(when (code) {
+                    429 -> "The assistant is busy or its free quota is used up. Please try again in a bit."
+                    400, 403 -> "Gemini rejected the request ($code): ${detail ?: "check GEMINI_API_KEY"}"
+                    404 -> "Gemini model '${BuildConfig.GEMINI_MODEL}' was not found. Set GEMINI_MODEL in local.properties. ${detail ?: ""}".trim()
+                    else -> "The assistant is temporarily unavailable ($code). ${detail ?: ""}".trim()
+                })
+            }
             val json = com.google.gson.JsonParser.parseString(conn.inputStream.bufferedReader().use { it.readText() }).asJsonObject
             val parts = json.getAsJsonArray("candidates")?.firstOrNull()?.asJsonObject?.getAsJsonObject("content")?.getAsJsonArray("parts")
             val reply = parts?.joinToString("") { it.asJsonObject.get("text")?.asString ?: "" }?.trim().orEmpty()

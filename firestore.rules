@@ -2,8 +2,23 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    // Admin = custom claim (set-admin.js) OR an admins/{uid} doc created at admin sign-up with a valid invite code.
+    function isAdmin() {
+      return signedIn() && (request.auth.token.admin == true
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // Invite codes are doc ids in adminInvites; only the Console / admin SDK can create them (clients can't even read them).
+    // Signing up as a canteen admin = creating admins/{uid} while quoting a code that exists. Nobody can edit or delete it later.
+    match /adminInvites/{code} { allow read, write: if false; }
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid) && request.resource.data.uid == uid
+                    && request.resource.data.code is string && request.resource.data.code.size() >= 6
+                    && exists(/databases/$(database)/documents/adminInvites/$(request.resource.data.code));
+      allow list, update, delete: if false;
+    }
 
     // Users: students create/update ONLY their own doc and can never set/change role.
     match /users/{uid} {
@@ -30,7 +45,9 @@ service cloud.firestore {
     // Free-plan design (no Cloud Functions): students create their own PENDING order (the app validates it in a
     // transaction); only admins may change status/payment. Doc id = idempotency key, so a retry can't duplicate it.
     match /orders/{id} {
-      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      // `get` must also allow a NOT-YET-EXISTING doc (resource == null): the app reads the order id first to make retries idempotent.
+      allow get: if isAdmin() || (signedIn() && (resource == null || resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid
                     && request.resource.data.orderStatus == 'PENDING' && request.resource.data.paymentStatus == 'UNPAID'
                     && request.resource.data.cancellationReason == ''

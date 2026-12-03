@@ -135,3 +135,42 @@ class ForgotPasswordViewModel @Inject constructor(private val auth: AuthReposito
         }
     }
 }
+
+// ---------- Admin (canteen owner) login / sign-up ----------
+data class AdminAuthUiState(
+    val register: Boolean = false, val name: String = "", val email: String = "", val password: String = "", val code: String = "",
+    val errors: Map<String, String> = emptyMap(), val loading: Boolean = false, val error: String? = null, val done: Boolean = false
+)
+
+@HiltViewModel
+class AdminAuthViewModel @Inject constructor(private val auth: AuthRepository) : ViewModel() {
+    private val _state = MutableStateFlow(AdminAuthUiState())
+    val state = _state.asStateFlow()
+    fun update(block: AdminAuthUiState.() -> AdminAuthUiState) = _state.update { it.block().copy(error = null, errors = emptyMap()) }
+    fun setMode(register: Boolean) = _state.update { it.copy(register = register, error = null, errors = emptyMap()) }
+
+    fun submit() {
+        val s = _state.value
+        if (s.loading) return
+        val errs = buildMap<String, String> {
+            Validators.email(s.email)?.let { put("email", it) }
+            if (s.register) {
+                Validators.name(s.name)?.let { put("name", it) }
+                Validators.password(s.password)?.let { put("password", it) }
+                Validators.required(s.code.trim(), "Access code")?.let { put("code", it) }
+                if (s.code.trim().length in 1..5) put("code", "Access code is at least 6 characters")
+            } else {
+                Validators.loginPassword(s.password)?.let { put("password", it) }
+            }
+        }
+        if (errs.isNotEmpty()) { _state.update { it.copy(errors = errs) }; return }
+        _state.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            val r = if (s.register) auth.registerAdmin(s.name, s.email, s.password, s.code) else auth.adminLogin(s.email, s.password)
+            when (r) {
+                is Resource.Success -> _state.update { it.copy(loading = false, done = true) }
+                is Resource.Error -> _state.update { it.copy(loading = false, error = r.message) }
+            }
+        }
+    }
+}

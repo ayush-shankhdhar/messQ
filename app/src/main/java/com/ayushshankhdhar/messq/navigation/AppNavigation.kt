@@ -7,6 +7,7 @@ import androidx.navigation.compose.rememberNavController
 import com.ayushshankhdhar.messq.MainViewModel
 import com.ayushshankhdhar.messq.domain.model.Role
 import com.ayushshankhdhar.messq.presentation.admin.AdminHost
+import com.ayushshankhdhar.messq.presentation.auth.AdminAuthScreen
 import com.ayushshankhdhar.messq.presentation.auth.ForgotPasswordScreen
 import com.ayushshankhdhar.messq.presentation.auth.LoginScreen
 import com.ayushshankhdhar.messq.presentation.auth.RegisterScreen
@@ -25,10 +26,12 @@ fun AppNavigation(mainVm: MainViewModel) {
             LoginScreen(
                 onLoggedIn = { role -> clearTo(if (role == Role.ADMIN) Routes.ADMIN else Routes.STUDENT) },
                 onRegister = { nav.navigate(Routes.REGISTER) { launchSingleTop = true } },
-                onForgot = { nav.navigate(Routes.FORGOT) { launchSingleTop = true } }
+                onForgot = { nav.navigate(Routes.FORGOT) { launchSingleTop = true } },
+                onAdmin = { nav.navigate(Routes.ADMIN_AUTH) { launchSingleTop = true } }
             )
         }
         composable(Routes.REGISTER) { RegisterScreen(onRegistered = { clearTo(Routes.STUDENT) }, onBack = { nav.popBackStack() }) }
+        composable(Routes.ADMIN_AUTH) { AdminAuthScreen(onLoggedIn = { clearTo(Routes.ADMIN) }, onBack = { nav.popBackStack() }) }
         composable(Routes.FORGOT) { ForgotPasswordScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.STUDENT) { StudentHost(mainVm, onLogout = { clearTo(Routes.LOGIN) }) }
         composable(Routes.ADMIN) { AdminHost(mainVm, onLogout = { clearTo(Routes.LOGIN) }) }
