@@ -58,6 +58,16 @@ data class Order(
 )
 fun Order.shortId(): String = orderId.takeLast(6).uppercase()
 
+/** Free-plan "auto flow" (no server): a placed order is auto-confirmed and becomes Ready 5 minutes after it was placed. */
+const val AUTO_READY_MS = 5 * 60 * 1000L
+fun effectiveStatus(stored: OrderStatus, createdAt: Long, now: Long): OrderStatus = when (stored) {
+    OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PREPARING ->
+        if (createdAt > 0 && now - createdAt >= AUTO_READY_MS) OrderStatus.READY_FOR_PICKUP else OrderStatus.PREPARING
+    else -> stored
+}
+fun Order.withAutoProgress(now: Long = System.currentTimeMillis()): Order = copy(orderStatus = effectiveStatus(orderStatus, createdAt, now))
+
+
 data class QueueInfo(
     val currentQueueCount: Int = 0, val averageServiceTime: Double = 2.0,
     val lowThreshold: Int = 5, val highThreshold: Int = 15, val orderingPaused: Boolean = false,

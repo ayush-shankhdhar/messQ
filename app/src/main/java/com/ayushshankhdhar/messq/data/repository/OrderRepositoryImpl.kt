@@ -15,6 +15,12 @@ import com.ayushshankhdhar.messq.domain.usecase.OrderTransitions
 import com.ayushshankhdhar.messq.domain.usecase.SlotValidator
 import java.time.LocalDateTime
 import com.ayushshankhdhar.messq.domain.model.Order
+import com.ayushshankhdhar.messq.domain.model.effectiveStatus
+import com.ayushshankhdhar.messq.domain.model.withAutoProgress
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import com.ayushshankhdhar.messq.domain.model.OrderStatus
 import com.ayushshankhdhar.messq.domain.repository.OrderRepository
 import com.google.firebase.firestore.FirebaseFirestore
@@ -108,25 +114,32 @@ class OrderRepositoryImpl @Inject constructor(
             "read" to false, "relatedOrderId" to orderId, "createdAt" to System.currentTimeMillis())).await()
     }
 
-    override fun observeMyOrders(uid: String): Flow<List<Order>> = callbackFlow {
+    /** Re-emits every 15s so the time-based status (auto-ready after 5 min) advances without a database write. */
+    private val ticker: Flow<Long> = flow { while (true) { emit(System.currentTimeMillis()); delay(15_000) } }
+
+    override fun observeMyOrders(uid: String): Flow<List<Order>> = rawMyOrders(uid).let { src ->
+        combine(src, ticker) { l, now -> l.map { it.withAutoProgress(now) } }
+    }
+
+    private fun rawMyOrders(uid: String): Flow<List<Order>> = callbackFlow {
         val reg = col.whereEqualTo("userId", uid).addSnapshotListener { snap, err ->
             if (snap != null && err == null) {
                 val list = snap.documents.mapNotNull { d -> d.toObject(Order::class.java)?.copy(orderId = d.id) }.sortedByDescending { it.createdAt }
-                trySend(list)
+                trySend(list.map { it.withAutoProgress() })
                 scope.launch { dao.replaceOrders(uid, list.map { OrderEntity(it.orderId, uid, it.createdAt, gson.toJson(it)) }) }
             } else scope.launch {
-                trySend(dao.orders(uid).mapNotNull { runCatching { gson.fromJson(it.json, Order::class.java) }.getOrNull() })
+                trySend(dao.orders(uid).mapNotNull { runCatching { gson.fromJson(it.json, Order::class.java)?.withAutoProgress() }.getOrNull() })
             }
         }
         awaitClose { reg.remove() }
     }
 
     override fun observeOrder(orderId: String): Flow<Order?> =
-        col.document(orderId).listen({ it.toObject(Order::class.java)?.copy(orderId = it.id) }, { null })
+        combine(col.document(orderId).listen({ it.toObject(Order::class.java)?.copy(orderId = it.id) }, { null }), ticker) { o, now -> o?.withAutoProgress(now) }
 
     override fun observeAllOrders(): Flow<List<Order>> =
-        col.orderBy("createdAt", Query.Direction.DESCENDING).limit(300)
-            .listen({ s -> s.documents.mapNotNull { d -> d.toObject(Order::class.java)?.copy(orderId = d.id) } }, { emptyList() })
+        combine(col.orderBy("createdAt", Query.Direction.DESCENDING).limit(300)
+            .listen({ s -> s.documents.mapNotNull { d -> d.toObject(Order::class.java)?.copy(orderId = d.id) } }, { emptyList() }), ticker) { l, now -> l.map { it.withAutoProgress(now) } }
 
     /** Admin-only (enforced by Firestore rules). Validates the transition and frees the slot on cancellation, atomically. */
     override suspend fun updateStatus(orderId: String, status: OrderStatus, reason: String) = safeResource {
@@ -136,7 +149,8 @@ class OrderRepositoryImpl @Inject constructor(
         val result = db.runTransaction { tx ->
             val snap = tx.get(ref)
             if (!snap.exists()) return@runTransaction Tx(error = "Order not found.")
-            val from = runCatching { OrderStatus.valueOf(snap.getString("orderStatus") ?: "") }.getOrDefault(OrderStatus.PENDING)
+            val stored = runCatching { OrderStatus.valueOf(snap.getString("orderStatus") ?: "") }.getOrDefault(OrderStatus.PENDING)
+            val from = effectiveStatus(stored, snap.getLong("createdAt") ?: 0L, System.currentTimeMillis())
             if (!OrderTransitions.canMove(from, status)) return@runTransaction Tx(error = "Cannot change an order from ${from.label} to ${status.label}.")
             val slotRef = db.collection("pickupSlots").document(snap.getString("pickupSlotId")?.ifBlank { "none" } ?: "none")
             val slotSnap = if (status == OrderStatus.CANCELLED) tx.get(slotRef) else null
